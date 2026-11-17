@@ -1,16 +1,19 @@
-# Credenciales y configuración local
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Configuración local de VS Code
+.vscode/
+
+# Resultados generados por el convertidor
+data/converted/
+
+# Entornos virtuales
+.venv/
+env/
+
+# Credenciales
 .env
 .env.*
 !.env.example
-
-# Entorno virtual de Python
-.venv/
-
-# Datos privados
-data/private/
-
-# Base vectorial generada
-chroma_db/
-
-# Resultados locales temporales
-.pytest_cache/
