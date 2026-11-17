@@ -1,0 +1,75 @@
+{
+  "titulo": "Definiciones del Código de Ética en materia de Comercio Electrónico",
+  "naturaleza": "Extracto estructurado preparado para pruebas académicas; no es un JSON publicado originalmente por PROFECO.",
+  "fuente": {
+    "organismo": "Procuraduría Federal del Consumidor / Diario Oficial de la Federación",
+    "url": "https://sidof.segob.gob.mx/notas/docFuente/5612351",
+    "fecha_publicacion": "2021-02-26",
+    "fecha_consulta": "2026-11-17",
+    "articulo": "3"
+  },
+  "encabezado_original": "Para efectos del presente Código de Ética en materia de Comercio Electrónico, se entenderá por:",
+  "transformacion": "Se conservan las diez definiciones y sus fracciones. Se normalizan espacios de la transcripción HTML. Las claves JSON y los identificadores son editoriales.",
+  "terminos": [
+    {
+      "id": "CE-03-01",
+      "fraccion": "I",
+      "termino": "Adolescentes",
+      "definicion": "Son adolescentes las personas de entre doce años cumplidos y menos de dieciocho años de edad;"
+    },
+    {
+      "id": "CE-03-02",
+      "fraccion": "II",
+      "termino": "Código",
+      "definicion": "El Código de Ética en materia de Comercio Electrónico;"
+    },
+    {
+      "id": "CE-03-03",
+      "fraccion": "III",
+      "termino": "Comercio Electrónico",
+      "definicion": "Toda transacción económica que implica el ofrecimiento, comercialización o venta, de bienes, productos o servicios utilizando medios electrónicos digitales, ópticos o de cualquier otra tecnología a través de un sistema de información digital;"
+    },
+    {
+      "id": "CE-03-04",
+      "fraccion": "IV",
+      "termino": "Consumidor",
+      "definicion": "La persona física o moral que adquiere, realiza o disfruta como destinatario final los bienes, productos o servicios. Se entiende también por Consumidor a la persona física o moral que adquiera, almacene, utilice o consuma bienes o servicios con objeto de integrarlos en procesos de producción, transformación, comercialización o prestación de servicios a terceros, únicamente para los casos a que se refieren los artículos 99 y 117 de la Ley Federal de Protección al Consumidor;"
+    },
+    {
+      "id": "CE-03-05",
+      "fraccion": "V",
+      "termino": "Datos Personales",
+      "definicion": "Cualquier información concerniente a una persona física identificada o identificable. Se considera que una persona es identificable cuando su identidad pueda determinarse directa o indirectamente a través de cualquier información;"
+    },
+    {
+      "id": "CE-03-06",
+      "fraccion": "VI",
+      "termino": "Niñas, niños y adolescentes",
+      "definicion": "Son niñas y niños los menores de doce años, y adolescentes las personas de entre doce años cumplidos y menos de dieciocho años de edad. Para efectos de los tratados internacionales y la mayoría de edad, son niños los menores de dieciocho años de edad;"
+    },
+    {
+      "id": "CE-03-07",
+      "fraccion": "VII",
+      "termino": "Proveedor",
+      "definicion": "La persona física o moral, en términos del Código Civil Federal que habitual o periódicamente ofrece, distribuye, vende, arrienda o concede el uso o disfrute de bienes, productos y servicios, a través de plataformas electrónicas o de comercio electrónico. Lo anterior en términos de lo dispuesto en el artículo 2, fracción II de la Ley Federal de Protección al Consumidor;"
+    },
+    {
+      "id": "CE-03-08",
+      "fraccion": "VIII",
+      "termino": "Publicidad",
+      "definicion": "Cualquier forma de comunicación comercial realizada por un proveedor, que comprende todo proceso de creación, planificación, ejecución y difusión o transmisión de mensajes publicitarios con el fin de promover la venta o consumo de bienes, productos o servicios;"
+    },
+    {
+      "id": "CE-03-09",
+      "fraccion": "IX",
+      "termino": "Plataforma de comercio electrónico",
+      "definicion": "proveedor del servicio informático mediante el cual se ofrecen herramientas (software) para facilitar el ejercicio del comercio electrónico, y"
+    },
+    {
+      "id": "CE-03-10",
+      "fraccion": "X",
+      "termino": "Tienda virtual",
+      "definicion": "Es un espacio dentro de un sitio web, en el que se ofrecen artículos a la venta."
+    }
+  ]
+}
