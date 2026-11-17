@@ -1,0 +1,5 @@
+# Conversion local de documentos
+firecrawl-anydoc==0.2.4
+
+# Pruebas automatizadas
+pytest==8.4.2
