@@ -1,4 +1,4 @@
-"""Entregable 1.3: base Chroma
+"""Entregable 1.3: base Chroma persistente, local y sin embeddings automaticos.
 """
 from __future__ import annotations
 
@@ -181,7 +181,7 @@ def buscar_vector(coleccion: Any, vector: Any, limite: int = 3) -> list[dict]:
     ]
 
 
-def consultar(pregunta: str, coleccion: Any, sin_red: bool = False) -> list[dict]:
+def consultar(pregunta: str, coleccion: Any, sin_red: bool = False, limite: int = 3) -> list[dict]:
     if not pregunta.strip():
         raise ValueError("Escribe una pregunta no vacia")
     modelo = e.cargar_modelo(sin_red)
@@ -189,7 +189,7 @@ def consultar(pregunta: str, coleccion: Any, sin_red: bool = False) -> list[dict
     if e.contar_tokens(modelo.tokenizer, entrada) > 512:
         raise ValueError("La pregunta excede 512 tokens; acortala")
     vector = modelo.encode([entrada], normalize_embeddings=True, convert_to_numpy=True)
-    return buscar_vector(coleccion, e.validar_vectores(vector, 1)[0])
+    return buscar_vector(coleccion, e.validar_vectores(vector, 1)[0], limite=limite)
 
 
 def main() -> None:
