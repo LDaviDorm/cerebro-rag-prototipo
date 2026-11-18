@@ -1,5 +1,13 @@
-# Conversion local de documentos
+# Entregable 1.1: conversion y pruebas (se conservan)
 firecrawl-anydoc==0.2.4
-
-# Pruebas automatizadas
 pytest==8.4.2
+
+# Entregable 1.2: embeddings en CPU
+# Primero: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0
+sentence-transformers==5.1.2
+transformers==4.57.1
+numpy==2.3.5
+
+# Entregable 1.3: almacenamiento vectorial local
+chromadb==1.5.9
