@@ -1,4 +1,4 @@
-"""RAG del prototipo: E5 + Chroma locales, generacion mediante OpenAI Responses.
+"""RAG del prototipo: E5 + Chroma locales, generacion mediante OpenAI Responses o Gemini.
 """
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from cerebro_rag import embeddings as e
 from cerebro_rag import vector_store as v
 
 MODELO_LLM = "gpt-6-luna"
+MODELO_GEMINI = "gemini-3.5-flash"  # Se puede cambiar con GEMINI_MODEL en .env
+NOMBRES_PROVEEDOR = {"openai": "OpenAI", "gemini": "Gemini"}
 MAX_SALIDA = 1400
 MAX_FUENTES = 6  # Seleccionado tras evaluar Top-3, Top-5 y Top-10 en el corpus v1
 SIN_EVIDENCIA = (
@@ -257,13 +259,8 @@ def validar_respuesta(datos: dict, fuentes: list[dict]) -> dict:
     }
 
 
-def generar_respuesta(pregunta: str, fuentes: list[dict], cliente: Any) -> dict:
-    """Una solicitud como maximo, sin reintentos de reparacion de respuestas."""
-    pregunta = validar_pregunta(pregunta)
-    if not fuentes:
-        resultado = validar_respuesta({"evidencia_suficiente": False, "afirmaciones": []}, [])
-        return {**resultado, "modelo": None, "tokens": None}
-    _, fuentes_para_modelo = preparar_evidencias(fuentes)
+def _llamar_openai(cliente: Any, pregunta: str, fuentes: list[dict],
+                   fuentes_para_modelo: list[dict]) -> tuple[str, dict | None, str]:
     salida = cliente.responses.create(
         model=MODELO_LLM,
         instructions=INSTRUCCIONES,
@@ -279,30 +276,102 @@ def generar_respuesta(pregunta: str, fuentes: list[dict], cliente: Any) -> dict:
             if getattr(contenido, "type", None) == "refusal":
                 raise ErrorRAG("El modelo rechazo la solicitud; no equivale a falta de evidencia")
     bruto = getattr(salida, "output_text", "")
-    if not isinstance(bruto, str) or not bruto.strip():
-        raise ErrorRAG("OpenAI devolvio una respuesta sin texto")
-    try:
-        datos = json.loads(bruto)
-    except json.JSONDecodeError:
-        raise ErrorRAG("OpenAI no devolvio un JSON completo y valido") from None
-    resultado = validar_respuesta(datos, fuentes)
     uso = getattr(salida, "usage", None)
     tokens = None if uso is None else {
         "entrada": getattr(uso, "input_tokens", None),
         "salida": getattr(uso, "output_tokens", None),
     }
-    return {**resultado, "modelo": MODELO_LLM, "tokens": tokens}
+    return bruto, tokens, MODELO_LLM
 
 
-def crear_cliente() -> Any:
+def _llamar_gemini(cliente: Any, pregunta: str, fuentes: list[dict],
+                   fuentes_para_modelo: list[dict]) -> tuple[str, dict | None, str]:
+    from google.genai import types
+
+    modelo = nombre_modelo_gemini()
+    config = {
+        "system_instruction": INSTRUCCIONES,
+        "response_mime_type": "application/json",
+        "response_json_schema": formato_respuesta(fuentes)["schema"],
+        "max_output_tokens": MAX_SALIDA,
+    }
+    if "2.5-flash" in modelo:  # Los modelos 2.5 Flash admiten desactivar el razonamiento.
+        config["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    salida = cliente.models.generate_content(
+        model=modelo,
+        contents=json.dumps({"pregunta": pregunta, "fuentes": fuentes_para_modelo}, ensure_ascii=False),
+        config=types.GenerateContentConfig(**config),
+    )
+    candidatos = getattr(salida, "candidates", None) or []
+    if not candidatos:
+        raise ErrorRAG("Gemini no devolvio candidatos (posible bloqueo de seguridad)")
+    motivo = str(getattr(candidatos[0], "finish_reason", "")).split(".")[-1]
+    if motivo != "STOP":
+        raise ErrorRAG(f"Gemini no completo la respuesta ({motivo}). No se mostrara contenido parcial")
+    uso = getattr(salida, "usage_metadata", None)
+    tokens = None if uso is None else {
+        "entrada": getattr(uso, "prompt_token_count", None),
+        "salida": getattr(uso, "candidates_token_count", None),
+    }
+    return getattr(salida, "text", "") or "", tokens, modelo
+
+
+def generar_respuesta(pregunta: str, fuentes: list[dict], cliente: Any,
+                      proveedor: str = "openai") -> dict:
+    """Una solicitud como maximo, sin reintentos de reparacion de respuestas."""
+    pregunta = validar_pregunta(pregunta)
+    if not fuentes:
+        resultado = validar_respuesta({"evidencia_suficiente": False, "afirmaciones": []}, [])
+        return {**resultado, "modelo": None, "tokens": None}
+    _, fuentes_para_modelo = preparar_evidencias(fuentes)
+    llamar = _llamar_gemini if proveedor == "gemini" else _llamar_openai
+    bruto, tokens, modelo = llamar(cliente, pregunta, fuentes, fuentes_para_modelo)
+    if not isinstance(bruto, str) or not bruto.strip():
+        raise ErrorRAG(f"{NOMBRES_PROVEEDOR[proveedor]} devolvio una respuesta sin texto")
+    try:
+        datos = json.loads(bruto)
+    except json.JSONDecodeError:
+        raise ErrorRAG(f"{NOMBRES_PROVEEDOR[proveedor]} no devolvio un JSON completo y valido") from None
+    resultado = validar_respuesta(datos, fuentes)
+    return {**resultado, "modelo": modelo, "tokens": tokens}
+
+
+def nombre_modelo_gemini() -> str:
+    return os.getenv("GEMINI_MODEL", "").strip() or MODELO_GEMINI
+
+
+def proveedor_predeterminado() -> str:
+    """Proveedor elegido en LLM_PROVIDER (.env o entorno); OpenAI si no se define."""
     from dotenv import load_dotenv
-    from openai import OpenAI
+
+    load_dotenv(e.RAIZ / ".env", override=False)
+    valor = os.getenv("LLM_PROVIDER", "openai").strip().lower() or "openai"
+    if valor not in NOMBRES_PROVEEDOR:
+        raise ErrorRAG("LLM_PROVIDER debe ser 'openai' o 'gemini'")
+    return valor
+
+
+def crear_cliente(proveedor: str = "openai") -> Any:
+    from dotenv import load_dotenv
 
     # Carga explicita: independiente de la carpeta desde donde se ejecute.
     # Una variable de entorno ya definida tiene prioridad, no se sobrescribe.
     load_dotenv(e.RAIZ / ".env", override=False)
+    marcadores = {"TU_CLAVE_REAL", "tu_clave_privada", "tu_clave_real"}
+    if proveedor == "gemini":
+        from google import genai
+        from google.genai import types
+
+        clave = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+        if not clave or clave in marcadores:
+            raise ErrorRAG("Falta una GEMINI_API_KEY valida en .env o en el entorno")
+        # Un solo intento y 60 s, igual que con OpenAI (el tiempo se indica en ms).
+        return genai.Client(api_key=clave, http_options=types.HttpOptions(
+            timeout=60_000, retry_options=types.HttpRetryOptions(attempts=1)))
+    from openai import OpenAI
+
     clave = os.getenv("OPENAI_API_KEY", "").strip()
-    if not clave or clave in {"TU_CLAVE_REAL", "tu_clave_privada", "tu_clave_real"}:
+    if not clave or clave in marcadores:
         raise ErrorRAG("Falta una OPENAI_API_KEY valida en .env o en el entorno")
     return OpenAI(
         api_key=clave, base_url="https://api.openai.com/v1",
@@ -310,53 +379,69 @@ def crear_cliente() -> Any:
     )
 
 
-def mensaje_error(error: Exception) -> str:
+def mensaje_error(error: Exception, proveedor: str = "openai") -> str:
     """No imprimir cuerpos HTTP, claves, prompts ni respuestas sin validar."""
     if isinstance(error, (ErrorRAG, ValueError, FileNotFoundError)):
         return str(error)
     if isinstance(error, ImportError):
         return "Falta una dependencia. Activa cerebro-rag y revisa requirements.txt"
     nombre = type(error).__name__
-    if nombre == "APITimeoutError":
-        return "Se agoto el tiempo de respuesta de OpenAI; no hubo reintento automatico"
-    if nombre == "APIConnectionError":
-        return "No se pudo conectar con OpenAI. Revisa Internet y la configuracion de red"
-    estado = getattr(error, "status_code", None)
-    mensajes = {
-        400: "OpenAI rechazo la solicitud: revisa el modelo y los parametros; no cambies la base",
-        401: "OpenAI rechazo la credencial: comprueba que este vigente, sin compartirla",
-        403: "Faltan permisos para Responses o acceso al modelo en el proyecto",
-        404: "El modelo no esta disponible para esta solicitud",
-        429: "Se alcanzo una cuota o limite de uso; revisa saldo y limites en OpenAI",
-    }
+    servicio = NOMBRES_PROVEEDOR.get(proveedor, "OpenAI")
+    if nombre in {"APITimeoutError", "ReadTimeout", "ConnectTimeout", "TimeoutException"}:
+        return f"Se agoto el tiempo de respuesta de {servicio}; no hubo reintento automatico"
+    if nombre in {"APIConnectionError", "ConnectError"}:
+        return f"No se pudo conectar con {servicio}. Revisa Internet y la configuracion de red"
+    estado = getattr(error, "status_code", None) or getattr(error, "code", None)
+    if proveedor == "gemini":
+        mensajes = {
+            400: "Gemini rechazo la solicitud: revisa la clave, el modelo (GEMINI_MODEL) y la region",
+            401: "Gemini rechazo la credencial: comprueba que GEMINI_API_KEY este vigente",
+            403: "Faltan permisos o acceso al modelo con esta clave de Gemini",
+            404: "El modelo de Gemini no esta disponible; revisa GEMINI_MODEL",
+            429: "Se alcanzo una cuota o limite de uso de Gemini; espera o revisa los limites en AI Studio",
+        }
+    else:
+        mensajes = {
+            400: "OpenAI rechazo la solicitud: revisa el modelo y los parametros; no cambies la base",
+            401: "OpenAI rechazo la credencial: comprueba que este vigente, sin compartirla",
+            403: "Faltan permisos para Responses o acceso al modelo en el proyecto",
+            404: "El modelo no esta disponible para esta solicitud",
+            429: "Se alcanzo una cuota o limite de uso; revisa saldo y limites en OpenAI",
+        }
     if estado in mensajes:
         return mensajes[estado]
     if isinstance(estado, int) and estado >= 500:
-        return "El servicio de OpenAI devolvio un error; no hubo reintento automatico"
+        return f"El servicio de {servicio} devolvio un error; no hubo reintento automatico"
     return f"Fallo de tipo {nombre}. No se imprimen detalles para evitar exponer credenciales"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pregunta", required=True, help="Pregunta sobre los documentos del corpus")
-    parser.add_argument("--solo-contexto", action="store_true", help="Recupera sin leer .env ni llamar a OpenAI")
+    parser.add_argument("--solo-contexto", action="store_true", help="Recupera sin leer .env ni llamar a ningun LLM")
+    parser.add_argument("--proveedor", choices=sorted(NOMBRES_PROVEEDOR),
+                        help="LLM para generar la respuesta (por defecto LLM_PROVIDER o openai)")
     args = parser.parse_args()
     cliente = None
+    proveedor = args.proveedor or "openai"
     try:
         pregunta = validar_pregunta(args.pregunta)
         if not args.solo_contexto:
-            cliente = crear_cliente()
+            proveedor = args.proveedor or proveedor_predeterminado()
+            cliente = crear_cliente(proveedor)
+        servicio = NOMBRES_PROVEEDOR[proveedor]
         fuentes = recuperar(pregunta)
         print(f"Fragmentos recuperados: {len(fuentes)}")
         if args.solo_contexto:
-            print("MODO LOCAL: no se ha llamado a OpenAI ni enviado documentos.")
+            print("MODO LOCAL: no se ha llamado a ningun LLM ni enviado documentos.")
             for f in fuentes:
                 print(f"\n[{f['fuente']}] {f['archivo']} | {f['seccion']} | parte {f['parte']}/{f['total_partes']}")
                 print("Notas del documento:", f["notas_documento"])
                 print(f["texto"])
             return
-        print(f"Generando con {MODELO_LLM}: se enviaran la pregunta y el contexto seleccionado.", flush=True)
-        resultado = generar_respuesta(pregunta, fuentes, cliente)
+        modelo = nombre_modelo_gemini() if proveedor == "gemini" else MODELO_LLM
+        print(f"Generando con {servicio} ({modelo}): se enviaran la pregunta y el contexto seleccionado.", flush=True)
+        resultado = generar_respuesta(pregunta, fuentes, cliente, proveedor)
         print("\nRESPUESTA SEGUN LOS DOCUMENTOS CARGADOS:\n")
         print(resultado["respuesta"])
         if resultado["fuentes"]:
@@ -367,10 +452,10 @@ def main() -> None:
                     print(f'  Evidencia: "{extracto}"')
         if resultado["tokens"] is not None:
             t = resultado["tokens"]
-            print(f"\nTokens informados por OpenAI: entrada={t['entrada']} | salida={t['salida']}")
+            print(f"\nTokens informados por {servicio}: entrada={t['entrada']} | salida={t['salida']}")
         print("\nConsulta academica: no es asesoria juridica ni certificacion de vigencia.")
     except Exception as error:
-        raise SystemExit("ERROR: " + mensaje_error(error)) from None
+        raise SystemExit("ERROR: " + mensaje_error(error, proveedor)) from None
     finally:
         if cliente is not None:
             cliente.close()

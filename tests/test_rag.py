@@ -1,4 +1,4 @@
-"""Pruebas SIN API ni descarga de modelos.
+﻿"""Pruebas SIN API ni descarga de modelos.
 """
 import copy
 import json
@@ -306,9 +306,9 @@ def test_cli_solo_contexto_no_lee_clave_ni_llama_api(monkeypatch, fuentes, capsy
 
 def test_cli_integra_respuesta_simulada_y_cierra_cliente(monkeypatch, fuentes, respuesta_valida, capsys):
     cliente = ClienteSimulado(respuesta_valida)
-    monkeypatch.setattr(sys, "argv", ["rag.py", "--pregunta", "Pregunta"])
+    monkeypatch.setattr(sys, "argv", ["rag.py", "--pregunta", "Pregunta", "--proveedor", "openai"])
     monkeypatch.setattr(rag, "recuperar", lambda p: fuentes)
-    monkeypatch.setattr(rag, "crear_cliente", lambda: cliente)
+    monkeypatch.setattr(rag, "crear_cliente", lambda proveedor="openai": cliente)
     rag.main()
     salida = capsys.readouterr().out
     assert cliente.cerrado and len(cliente.llamadas) == 1
@@ -443,3 +443,37 @@ def test_responses_multifuente_simulado_sin_copiar_citas(resultados):
     assert "[S1] [S2]" in salida["respuesta"]
     entrada = json.loads(cliente.llamadas[0]["input"])
     assert entrada["fuentes"][1]["evidencias"][1]["id"] == "S2-E2"
+
+def test_generar_respuesta_con_gemini_simulado(fuentes, respuesta_valida):
+    import json
+    from types import SimpleNamespace
+
+    class Modelos:
+        def __init__(self):
+            self.config = None
+
+        def generate_content(self, model, contents, config):
+            self.config = config
+            candidato = SimpleNamespace(finish_reason="FinishReason.STOP")
+            uso = SimpleNamespace(prompt_token_count=7, candidates_token_count=3)
+            return SimpleNamespace(candidates=[candidato], usage_metadata=uso,
+                                   text=json.dumps(respuesta_valida))
+
+    modelos = Modelos()
+    resultado = rag.generar_respuesta("Pregunta", fuentes, SimpleNamespace(models=modelos), "gemini")
+    assert resultado["modelo"] == rag.MODELO_GEMINI
+    assert resultado["tokens"] == {"entrada": 7, "salida": 3}
+    assert modelos.config.response_mime_type == "application/json"
+    assert modelos.config.response_json_schema["required"] == ["evidencia_suficiente", "afirmaciones"]
+
+
+def test_gemini_rechaza_respuesta_incompleta(fuentes):
+    from types import SimpleNamespace
+
+    class Modelos:
+        def generate_content(self, model, contents, config):
+            candidato = SimpleNamespace(finish_reason="FinishReason.MAX_TOKENS")
+            return SimpleNamespace(candidates=[candidato], usage_metadata=None, text="{")
+
+    with pytest.raises(rag.ErrorRAG, match="no completo"):
+        rag.generar_respuesta("Pregunta", fuentes, SimpleNamespace(models=Modelos()), "gemini")
